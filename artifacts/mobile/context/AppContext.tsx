@@ -1,3 +1,4 @@
+import { useAuth } from "@clerk/expo";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, {
   createContext,
@@ -9,8 +10,6 @@ import React, {
 } from "react";
 import { ACHIEVEMENTS, Achievement } from "@/data/achievements";
 import { CHALLENGES, Challenge } from "@/data/challenges";
-
-const STORAGE_KEY = "@dailyfit_v1";
 
 export interface UserChallenge {
   id: string;
@@ -59,6 +58,7 @@ interface AppContextType {
   newAchievements: UnlockedAchievement[];
   clearNewAchievements: () => void;
   isLoaded: boolean;
+  resetData: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | null>(null);
@@ -115,16 +115,27 @@ function computeStreak(dates: string[]): { current: number; longest: number } {
 }
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
+  // Scope all data per signed-in user so switching accounts starts fresh.
+  const { userId } = useAuth();
+  const storageKey = userId ? `@dailyfit_v1_${userId}` : "@dailyfit_v1_guest";
+
   const [userChallenges, setUserChallenges] = useState<UserChallenge[]>([]);
   const [checkIns, setCheckIns] = useState<CheckIn[]>([]);
   const [unlockedAchievements, setUnlockedAchievements] = useState<UnlockedAchievement[]>([]);
   const [newAchievements, setNewAchievements] = useState<UnlockedAchievement[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
 
+  // Reload whenever the signed-in user changes (login / logout / account switch).
   useEffect(() => {
+    setIsLoaded(false);
+    setUserChallenges([]);
+    setCheckIns([]);
+    setUnlockedAchievements([]);
+    setNewAchievements([]);
+
     (async () => {
       try {
-        const raw = await AsyncStorage.getItem(STORAGE_KEY);
+        const raw = await AsyncStorage.getItem(storageKey);
         if (raw) {
           const data: StoredData = JSON.parse(raw);
           setUserChallenges(data.userChallenges || []);
@@ -134,23 +145,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } catch {}
       setIsLoaded(true);
     })();
-  }, []);
+  }, [storageKey]);
 
   const save = useCallback(
-    async (
-      uc: UserChallenge[],
-      ci: CheckIn[],
-      ua: UnlockedAchievement[]
-    ) => {
+    async (uc: UserChallenge[], ci: CheckIn[], ua: UnlockedAchievement[]) => {
       try {
         await AsyncStorage.setItem(
-          STORAGE_KEY,
+          storageKey,
           JSON.stringify({ userChallenges: uc, checkIns: ci, unlockedAchievements: ua })
         );
       } catch {}
     },
-    []
+    [storageKey]
   );
+
+  // Wipes all progress for the current user — updates memory AND storage.
+  const resetData = useCallback(async () => {
+    setUserChallenges([]);
+    setCheckIns([]);
+    setUnlockedAchievements([]);
+    setNewAchievements([]);
+    try {
+      await AsyncStorage.removeItem(storageKey);
+    } catch {}
+  }, [storageKey]);
 
   const checkAndUnlockAchievements = useCallback(
     (
@@ -342,6 +360,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     newAchievements,
     clearNewAchievements,
     isLoaded,
+    resetData,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

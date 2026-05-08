@@ -56,7 +56,7 @@ export default function ProfileScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { signOut } = useAuth();
-  const { user, isLoaded: userLoaded } = useUser();
+  const { user } = useUser();
   const {
     currentStreak,
     longestStreak,
@@ -64,11 +64,14 @@ export default function ProfileScreen() {
     completedChallengesCount,
     getActiveChallenges,
     unlockedAchievements,
+    resetData,
   } = useApp();
 
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [signingOut, setSigningOut] = useState(false);
   const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [showEditName, setShowEditName] = useState(false);
   const [editNameValue, setEditNameValue] = useState("");
   const [savingName, setSavingName] = useState(false);
@@ -86,13 +89,10 @@ export default function ProfileScreen() {
 
   const displayEmail = user?.primaryEmailAddress?.emailAddress ?? "";
 
-  // Load saved settings
   useEffect(() => {
     AsyncStorage.getItem(SETTINGS_KEY).then((raw) => {
       if (raw) {
-        try {
-          setSettings({ ...DEFAULT_SETTINGS, ...JSON.parse(raw) });
-        } catch {}
+        try { setSettings({ ...DEFAULT_SETTINGS, ...JSON.parse(raw) }); } catch {}
       }
     });
   }, []);
@@ -103,24 +103,21 @@ export default function ProfileScreen() {
     await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
   };
 
+  // ── Sign out ────────────────────────────────────────────────────────────────
   const handleSignOut = () => {
     if (Platform.OS === "web") {
       setShowSignOutConfirm(true);
     } else {
       Alert.alert("Sign Out", "Are you sure you want to sign out?", [
         { text: "Cancel", style: "cancel" },
-        {
-          text: "Sign Out",
-          style: "destructive",
-          onPress: doSignOut,
-        },
+        { text: "Sign Out", style: "destructive", onPress: doSignOut },
       ]);
     }
   };
 
   const doSignOut = async () => {
-    setSigningOut(true);
     setShowSignOutConfirm(false);
+    setSigningOut(true);
     try {
       await signOut();
     } catch {
@@ -128,27 +125,33 @@ export default function ProfileScreen() {
     }
   };
 
+  // ── Reset progress ───────────────────────────────────────────────────────────
   const handleReset = () => {
     if (Platform.OS === "web") {
-      if (window.confirm("Reset all progress? This cannot be undone.")) {
-        AsyncStorage.removeItem("@dailyfit_v1");
-      }
+      setShowResetConfirm(true);
     } else {
       Alert.alert(
-        "Reset All Data",
-        "This will permanently delete all your progress, streaks, and achievements. This cannot be undone.",
+        "Reset All Progress",
+        "This permanently deletes all your challenges, streaks, and achievements. This cannot be undone.",
         [
           { text: "Cancel", style: "cancel" },
-          {
-            text: "Reset",
-            style: "destructive",
-            onPress: () => AsyncStorage.removeItem("@dailyfit_v1"),
-          },
+          { text: "Reset", style: "destructive", onPress: doReset },
         ]
       );
     }
   };
 
+  const doReset = async () => {
+    setShowResetConfirm(false);
+    setResetting(true);
+    try {
+      await resetData(); // clears both memory AND storage for this user
+    } finally {
+      setResetting(false);
+    }
+  };
+
+  // ── Edit name ───────────────────────────────────────────────────────────────
   const openEditName = () => {
     setEditNameValue(settings.displayName || user?.firstName || "");
     setNameError("");
@@ -157,10 +160,7 @@ export default function ProfileScreen() {
 
   const handleSaveName = async () => {
     const trimmed = editNameValue.trim();
-    if (!trimmed) {
-      setNameError("Name cannot be empty");
-      return;
-    }
+    if (!trimmed) { setNameError("Name cannot be empty"); return; }
     setSavingName(true);
     try {
       await saveSetting({ displayName: trimmed });
@@ -171,32 +171,61 @@ export default function ProfileScreen() {
   };
 
   const stats = [
-    { label: "Current Streak", value: `${currentStreak} days`, icon: "zap" as const, color: "#FF6B35" },
-    { label: "Longest Streak", value: `${longestStreak} days`, icon: "star" as const, color: "#FFD700" },
+    { label: "Current Streak", value: `${currentStreak}d`, icon: "zap" as const, color: "#FF6B35" },
+    { label: "Longest Streak", value: `${longestStreak}d`, icon: "star" as const, color: "#FFD700" },
     { label: "Check-ins", value: `${totalCheckIns}`, icon: "check-circle" as const, color: "#00D9B5" },
     { label: "Completed", value: `${completedChallengesCount}`, icon: "award" as const, color: "#22C55E" },
     { label: "Active", value: `${activeChallenges.length}`, icon: "activity" as const, color: "#A855F7" },
     { label: "Achievements", value: `${unlockedAchievements.length}`, icon: "star" as const, color: "#3B82F6" },
   ];
 
+  // ── Inline confirm helper ────────────────────────────────────────────────────
+  const InlineConfirm = ({
+    message,
+    confirmLabel,
+    confirmColor,
+    loading,
+    onConfirm,
+    onCancel,
+  }: {
+    message: string;
+    confirmLabel: string;
+    confirmColor: string;
+    loading: boolean;
+    onConfirm: () => void;
+    onCancel: () => void;
+  }) => (
+    <View style={[styles.confirmBox, { backgroundColor: colors.background, borderColor: confirmColor + "40" }]}>
+      <Text style={[styles.confirmText, { color: colors.foreground }]}>{message}</Text>
+      <View style={styles.confirmBtns}>
+        <Pressable onPress={onCancel} style={[styles.confirmCancel, { borderColor: colors.border }]}>
+          <Text style={[styles.confirmCancelText, { color: colors.mutedForeground }]}>Cancel</Text>
+        </Pressable>
+        <Pressable
+          onPress={onConfirm}
+          disabled={loading}
+          style={[styles.confirmAction, { backgroundColor: confirmColor }]}
+        >
+          {loading
+            ? <ActivityIndicator color="#fff" size="small" />
+            : <Text style={styles.confirmActionText}>{confirmLabel}</Text>}
+        </Pressable>
+      </View>
+    </View>
+  );
+
   return (
     <>
       <ScrollView
         style={[styles.container, { backgroundColor: colors.background }]}
-        contentContainerStyle={[
-          styles.content,
-          { paddingTop: topPad + 16, paddingBottom: 100 },
-        ]}
+        contentContainerStyle={[styles.content, { paddingTop: topPad + 16, paddingBottom: 100 }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* ── Profile Header ── */}
+        {/* ── Avatar + name ── */}
         <View style={styles.profileHeader}>
           {user?.imageUrl ? (
-            <Image
-              source={{ uri: user.imageUrl }}
-              style={[styles.avatar, { borderColor: colors.primary + "50" }]}
-            />
+            <Image source={{ uri: user.imageUrl }} style={[styles.avatar, { borderColor: colors.primary + "50" }]} />
           ) : (
             <View style={[styles.avatarFallback, { backgroundColor: colors.primary + "20", borderColor: colors.primary + "40" }]}>
               <Feather name="user" size={40} color={colors.primary} />
@@ -222,15 +251,12 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        {/* ── Stats Grid ── */}
+        {/* ── Stats grid ── */}
         <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Your Stats</Text>
           <View style={styles.statsGrid}>
             {stats.map((s) => (
-              <View
-                key={s.label}
-                style={[styles.statCard, { backgroundColor: colors.background, borderColor: colors.border }]}
-              >
+              <View key={s.label} style={[styles.statCard, { backgroundColor: colors.background, borderColor: colors.border }]}>
                 <View style={[styles.statIcon, { backgroundColor: s.color + "20" }]}>
                   <Feather name={s.icon} size={16} color={s.color} />
                 </View>
@@ -241,15 +267,12 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        {/* ── Profile Settings ── */}
+        {/* ── Settings ── */}
         <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Settings</Text>
 
           {/* Display Name */}
-          <Pressable
-            onPress={openEditName}
-            style={[styles.settingRow, { borderColor: colors.border }]}
-          >
+          <Pressable onPress={openEditName} style={[styles.settingRow, { borderColor: colors.border }]}>
             <View style={[styles.settingIcon, { backgroundColor: colors.primary + "20" }]}>
               <Feather name="user" size={16} color={colors.primary} />
             </View>
@@ -275,25 +298,17 @@ export default function ProfileScreen() {
                   <Pressable
                     key={g.value}
                     onPress={() => saveSetting({ fitnessGoal: g.value })}
-                    style={[
-                      styles.chip,
-                      {
-                        backgroundColor: active ? colors.primary : colors.background,
-                        borderColor: active ? colors.primary : colors.border,
-                      },
-                    ]}
+                    style={[styles.chip, { backgroundColor: active ? colors.primary : colors.background, borderColor: active ? colors.primary : colors.border }]}
                   >
                     <Feather name={g.icon as any} size={12} color={active ? "#fff" : colors.mutedForeground} />
-                    <Text style={[styles.chipText, { color: active ? "#fff" : colors.mutedForeground }]}>
-                      {g.label}
-                    </Text>
+                    <Text style={[styles.chipText, { color: active ? "#fff" : colors.mutedForeground }]}>{g.label}</Text>
                   </Pressable>
                 );
               })}
             </View>
           </View>
 
-          {/* Preferred Workout Time */}
+          {/* Workout Time */}
           <View style={[styles.settingBlock, { borderColor: colors.border }]}>
             <View style={styles.settingBlockHeader}>
               <View style={[styles.settingIcon, { backgroundColor: "#3B82F620" }]}>
@@ -308,26 +323,17 @@ export default function ProfileScreen() {
                   <Pressable
                     key={t.value}
                     onPress={() => saveSetting({ workoutTime: t.value })}
-                    style={[
-                      styles.timeBtn,
-                      {
-                        backgroundColor: active ? "#3B82F6" : colors.background,
-                        borderColor: active ? "#3B82F6" : colors.border,
-                        flex: 1,
-                      },
-                    ]}
+                    style={[styles.timeBtn, { flex: 1, backgroundColor: active ? "#3B82F6" : colors.background, borderColor: active ? "#3B82F6" : colors.border }]}
                   >
                     <Feather name={t.icon as any} size={14} color={active ? "#fff" : colors.mutedForeground} />
-                    <Text style={[styles.chipText, { color: active ? "#fff" : colors.mutedForeground }]}>
-                      {t.label}
-                    </Text>
+                    <Text style={[styles.chipText, { color: active ? "#fff" : colors.mutedForeground }]}>{t.label}</Text>
                   </Pressable>
                 );
               })}
             </View>
           </View>
 
-          {/* Haptics Toggle */}
+          {/* Haptics */}
           <View style={[styles.settingRow, { borderColor: colors.border }]}>
             <View style={[styles.settingIcon, { backgroundColor: "#A855F720" }]}>
               <Feather name="smartphone" size={16} color="#A855F7" />
@@ -344,7 +350,7 @@ export default function ProfileScreen() {
             />
           </View>
 
-          {/* Daily Reminder Toggle */}
+          {/* Daily Reminder */}
           <View style={[styles.settingRow, { borderColor: colors.border, borderBottomWidth: 0 }]}>
             <View style={[styles.settingIcon, { backgroundColor: "#FF6B3520" }]}>
               <Feather name="bell" size={16} color="#FF6B35" />
@@ -366,82 +372,74 @@ export default function ProfileScreen() {
         <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Account</Text>
           <Text style={[styles.aboutText, { color: colors.mutedForeground }]}>
-            DailyFit Challenge v1.0.0 — 100+ challenges, 16 achievements.
+            DailyFit Challenge v1.0.0 — 100+ challenges, 16 achievements. Your progress is saved
+            to your account so it stays private to you.
           </Text>
 
-          {/* Sign Out */}
+          {/* Sign out */}
           {showSignOutConfirm ? (
-            <View style={[styles.confirmBox, { backgroundColor: colors.background, borderColor: colors.destructive + "50" }]}>
-              <Text style={[styles.confirmText, { color: colors.foreground }]}>
-                Sign out of DailyFit?
-              </Text>
-              <View style={styles.confirmBtns}>
-                <Pressable
-                  onPress={() => setShowSignOutConfirm(false)}
-                  style={[styles.confirmCancel, { borderColor: colors.border }]}
-                >
-                  <Text style={[styles.confirmCancelText, { color: colors.mutedForeground }]}>Cancel</Text>
-                </Pressable>
-                <Pressable
-                  onPress={doSignOut}
-                  disabled={signingOut}
-                  style={[styles.confirmSignOut, { backgroundColor: colors.destructive }]}
-                >
-                  {signingOut ? (
-                    <ActivityIndicator color="#fff" size="small" />
-                  ) : (
-                    <Text style={styles.confirmSignOutText}>Sign Out</Text>
-                  )}
-                </Pressable>
-              </View>
-            </View>
+            <InlineConfirm
+              message="Sign out of DailyFit?"
+              confirmLabel="Sign Out"
+              confirmColor={colors.destructive}
+              loading={signingOut}
+              onConfirm={doSignOut}
+              onCancel={() => setShowSignOutConfirm(false)}
+            />
           ) : (
             <Pressable
               onPress={handleSignOut}
               disabled={signingOut}
               style={[styles.accountBtn, { borderColor: colors.border }]}
             >
-              {signingOut ? (
-                <ActivityIndicator color={colors.foreground} size="small" />
-              ) : (
-                <Feather name="log-out" size={16} color={colors.foreground} />
-              )}
+              {signingOut
+                ? <ActivityIndicator color={colors.foreground} size="small" />
+                : <Feather name="log-out" size={16} color={colors.foreground} />}
               <Text style={[styles.accountBtnText, { color: colors.foreground }]}>
-                {signingOut ? "Signing out..." : "Sign Out"}
+                {signingOut ? "Signing out…" : "Sign Out"}
               </Text>
             </Pressable>
           )}
 
-          {/* Reset data */}
-          <Pressable
-            onPress={handleReset}
-            style={[styles.accountBtn, { borderColor: colors.destructive + "40" }]}
-          >
-            <Feather name="trash-2" size={16} color={colors.destructive} />
-            <Text style={[styles.accountBtnText, { color: colors.destructive }]}>Reset All Progress</Text>
-          </Pressable>
+          {/* Reset progress */}
+          {showResetConfirm ? (
+            <InlineConfirm
+              message="This permanently deletes all your progress. This cannot be undone."
+              confirmLabel="Reset"
+              confirmColor={colors.destructive}
+              loading={resetting}
+              onConfirm={doReset}
+              onCancel={() => setShowResetConfirm(false)}
+            />
+          ) : (
+            <Pressable
+              onPress={handleReset}
+              disabled={resetting}
+              style={[styles.accountBtn, { borderColor: colors.destructive + "40" }]}
+            >
+              {resetting
+                ? <ActivityIndicator color={colors.destructive} size="small" />
+                : <Feather name="trash-2" size={16} color={colors.destructive} />}
+              <Text style={[styles.accountBtnText, { color: colors.destructive }]}>
+                {resetting ? "Resetting…" : "Reset All Progress"}
+              </Text>
+            </Pressable>
+          )}
         </View>
       </ScrollView>
 
       {/* ── Edit Name Modal ── */}
-      <Modal
-        visible={showEditName}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowEditName(false)}
-      >
-        <KeyboardAvoidingView
-          style={styles.modalOverlay}
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-        >
+      <Modal visible={showEditName} transparent animationType="fade" onRequestClose={() => setShowEditName(false)}>
+        <KeyboardAvoidingView style={styles.modalOverlay} behavior={Platform.OS === "ios" ? "padding" : "height"}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowEditName(false)} />
           <View style={[styles.modalCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>Edit Display Name</Text>
             <TextInput
-              style={[
-                styles.modalInput,
-                { backgroundColor: colors.background, borderColor: nameError ? colors.destructive : colors.border, color: colors.foreground },
-              ]}
+              style={[styles.modalInput, {
+                backgroundColor: colors.background,
+                borderColor: nameError ? colors.destructive : colors.border,
+                color: colors.foreground,
+              }]}
               value={editNameValue}
               onChangeText={(t) => { setEditNameValue(t); setNameError(""); }}
               placeholder="Your name"
@@ -451,29 +449,14 @@ export default function ProfileScreen() {
               onSubmitEditing={handleSaveName}
               maxLength={40}
             />
-            {nameError ? (
-              <Text style={[styles.inputError, { color: colors.destructive }]}>{nameError}</Text>
-            ) : null}
-            <Text style={[styles.charCount, { color: colors.mutedForeground }]}>
-              {editNameValue.length}/40
-            </Text>
+            {nameError ? <Text style={[styles.inputError, { color: colors.destructive }]}>{nameError}</Text> : null}
+            <Text style={[styles.charCount, { color: colors.mutedForeground }]}>{editNameValue.length}/40</Text>
             <View style={styles.modalBtns}>
-              <Pressable
-                onPress={() => setShowEditName(false)}
-                style={[styles.modalCancel, { borderColor: colors.border }]}
-              >
+              <Pressable onPress={() => setShowEditName(false)} style={[styles.modalCancel, { borderColor: colors.border }]}>
                 <Text style={[styles.modalCancelText, { color: colors.mutedForeground }]}>Cancel</Text>
               </Pressable>
-              <Pressable
-                onPress={handleSaveName}
-                disabled={savingName}
-                style={[styles.modalSave, { backgroundColor: colors.primary, opacity: savingName ? 0.7 : 1 }]}
-              >
-                {savingName ? (
-                  <ActivityIndicator color="#fff" size="small" />
-                ) : (
-                  <Text style={styles.modalSaveText}>Save</Text>
-                )}
+              <Pressable onPress={handleSaveName} disabled={savingName} style={[styles.modalSave, { backgroundColor: colors.primary, opacity: savingName ? 0.7 : 1 }]}>
+                {savingName ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.modalSaveText}>Save</Text>}
               </Pressable>
             </View>
           </View>
@@ -489,61 +472,25 @@ const styles = StyleSheet.create({
 
   profileHeader: { alignItems: "center", gap: 8, paddingVertical: 8 },
   avatar: { width: 88, height: 88, borderRadius: 44, borderWidth: 2 },
-  avatarFallback: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    borderWidth: 2,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  avatarFallback: { width: 88, height: 88, borderRadius: 44, borderWidth: 2, alignItems: "center", justifyContent: "center" },
   nameRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   name: { fontSize: 22, fontFamily: "Inter_700Bold" },
-  editBadge: {
-    padding: 5,
-    borderRadius: 8,
-    borderWidth: 1,
-  },
+  editBadge: { padding: 5, borderRadius: 8, borderWidth: 1 },
   email: { fontSize: 13, fontFamily: "Inter_400Regular" },
-  levelBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 20,
-  },
+  levelBadge: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20 },
   levelText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
 
   section: { borderRadius: 16, borderWidth: 1, padding: 16, gap: 12 },
   sectionTitle: { fontSize: 16, fontFamily: "Inter_700Bold" },
 
   statsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  statCard: {
-    width: "30%",
-    flexGrow: 1,
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 12,
-    alignItems: "center",
-    gap: 6,
-  },
+  statCard: { width: "30%", flexGrow: 1, borderRadius: 12, borderWidth: 1, padding: 12, alignItems: "center", gap: 6 },
   statIcon: { width: 32, height: 32, borderRadius: 8, alignItems: "center", justifyContent: "center" },
   statValue: { fontSize: 15, fontFamily: "Inter_700Bold" },
   statLabel: { fontSize: 11, fontFamily: "Inter_400Regular", textAlign: "center" },
 
-  settingRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-  },
-  settingBlock: {
-    paddingVertical: 10,
-    gap: 10,
-    borderBottomWidth: 1,
-  },
+  settingRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, borderBottomWidth: 1 },
+  settingBlock: { paddingVertical: 10, gap: 10, borderBottomWidth: 1 },
   settingBlockHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
   settingIcon: { width: 32, height: 32, borderRadius: 8, alignItems: "center", justifyContent: "center" },
   settingInfo: { flex: 1 },
@@ -551,106 +498,33 @@ const styles = StyleSheet.create({
   settingValue: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 1 },
 
   chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingLeft: 44 },
-  chip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 20,
-    borderWidth: 1,
-  },
+  chip: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20, borderWidth: 1 },
   chipText: { fontSize: 12, fontFamily: "Inter_500Medium" },
-
   timeRow: { flexDirection: "row", gap: 8, paddingLeft: 44 },
-  timeBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 5,
-    paddingVertical: 8,
-    borderRadius: 10,
-    borderWidth: 1,
-  },
+  timeBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 8, borderRadius: 10, borderWidth: 1 },
 
   aboutText: { fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 20 },
 
-  confirmBox: {
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 14,
-    gap: 12,
-  },
+  confirmBox: { borderRadius: 12, borderWidth: 1, padding: 14, gap: 12 },
   confirmText: { fontSize: 14, fontFamily: "Inter_600SemiBold", textAlign: "center" },
   confirmBtns: { flexDirection: "row", gap: 10 },
-  confirmCancel: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    alignItems: "center",
-  },
+  confirmCancel: { flex: 1, paddingVertical: 10, borderRadius: 10, borderWidth: 1, alignItems: "center" },
   confirmCancelText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
-  confirmSignOut: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 10,
-    alignItems: "center",
-  },
-  confirmSignOutText: { fontSize: 14, fontFamily: "Inter_700Bold", color: "#fff" },
+  confirmAction: { flex: 1, paddingVertical: 10, borderRadius: 10, alignItems: "center" },
+  confirmActionText: { fontSize: 14, fontFamily: "Inter_700Bold", color: "#fff" },
 
-  accountBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    paddingVertical: 13,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
+  accountBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, paddingVertical: 13, borderRadius: 12, borderWidth: 1 },
   accountBtnText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
 
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.6)",
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 24,
-  },
-  modalCard: {
-    width: "100%",
-    maxWidth: 400,
-    borderRadius: 20,
-    borderWidth: 1,
-    padding: 24,
-    gap: 14,
-    zIndex: 10,
-  },
+  modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "center", alignItems: "center", padding: 24 },
+  modalCard: { width: "100%", maxWidth: 400, borderRadius: 20, borderWidth: 1, padding: 24, gap: 14, zIndex: 10 },
   modalTitle: { fontSize: 18, fontFamily: "Inter_700Bold" },
-  modalInput: {
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-    fontSize: 16,
-    fontFamily: "Inter_400Regular",
-  },
+  modalInput: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 13, fontSize: 16, fontFamily: "Inter_400Regular" },
   inputError: { fontSize: 12, fontFamily: "Inter_400Regular" },
   charCount: { fontSize: 11, fontFamily: "Inter_400Regular", textAlign: "right", marginTop: -8 },
   modalBtns: { flexDirection: "row", gap: 10 },
-  modalCancel: {
-    flex: 1,
-    paddingVertical: 13,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: "center",
-  },
+  modalCancel: { flex: 1, paddingVertical: 13, borderRadius: 12, borderWidth: 1, alignItems: "center" },
   modalCancelText: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
-  modalSave: {
-    flex: 1,
-    paddingVertical: 13,
-    borderRadius: 12,
-    alignItems: "center",
-  },
+  modalSave: { flex: 1, paddingVertical: 13, borderRadius: 12, alignItems: "center" },
   modalSaveText: { fontSize: 15, fontFamily: "Inter_700Bold", color: "#fff" },
 });
