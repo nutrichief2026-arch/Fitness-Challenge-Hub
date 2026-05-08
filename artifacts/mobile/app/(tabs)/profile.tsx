@@ -1,8 +1,10 @@
 import { Feather } from "@expo/vector-icons";
+import { useAuth, useUser } from "@clerk/expo";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { useState } from "react";
 import {
   Alert,
+  Image,
   Platform,
   Pressable,
   ScrollView,
@@ -17,6 +19,8 @@ import { useColors } from "@/hooks/useColors";
 export default function ProfileScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const { signOut } = useAuth();
+  const { user } = useUser();
   const {
     currentStreak,
     longestStreak,
@@ -24,11 +28,33 @@ export default function ProfileScreen() {
     completedChallengesCount,
     getActiveChallenges,
     unlockedAchievements,
-    userChallenges,
   } = useApp();
 
+  const [signingOut, setSigningOut] = useState(false);
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const activeChallenges = getActiveChallenges();
+
+  const displayName =
+    user?.fullName ||
+    user?.firstName ||
+    user?.primaryEmailAddress?.emailAddress?.split("@")[0] ||
+    "Fitness Challenger";
+
+  const displayEmail = user?.primaryEmailAddress?.emailAddress ?? "";
+
+  const handleSignOut = () => {
+    Alert.alert("Sign Out", "Are you sure you want to sign out?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Sign Out",
+        style: "destructive",
+        onPress: async () => {
+          setSigningOut(true);
+          await signOut();
+        },
+      },
+    ]);
+  };
 
   const handleReset = () => {
     Alert.alert(
@@ -66,17 +92,19 @@ export default function ProfileScreen() {
       ]}
       showsVerticalScrollIndicator={false}
     >
-      {/* Avatar / Header */}
+      {/* Profile Header */}
       <View style={styles.profileHeader}>
-        <View
-          style={[
-            styles.avatar,
-            { backgroundColor: colors.primary + "20", borderColor: colors.primary + "40" },
-          ]}
-        >
-          <Feather name="user" size={40} color={colors.primary} />
-        </View>
-        <Text style={[styles.name, { color: colors.foreground }]}>Fitness Challenger</Text>
+        {user?.imageUrl ? (
+          <Image source={{ uri: user.imageUrl }} style={[styles.avatar, { borderColor: colors.primary + "40" }]} />
+        ) : (
+          <View style={[styles.avatarFallback, { backgroundColor: colors.primary + "20", borderColor: colors.primary + "40" }]}>
+            <Feather name="user" size={40} color={colors.primary} />
+          </View>
+        )}
+        <Text style={[styles.name, { color: colors.foreground }]}>{displayName}</Text>
+        {displayEmail ? (
+          <Text style={[styles.email, { color: colors.mutedForeground }]}>{displayEmail}</Text>
+        ) : null}
         <View style={[styles.levelBadge, { backgroundColor: colors.primary + "20" }]}>
           <Feather name="zap" size={12} color={colors.primary} />
           <Text style={[styles.levelText, { color: colors.primary }]}>
@@ -86,12 +114,7 @@ export default function ProfileScreen() {
       </View>
 
       {/* Stats */}
-      <View
-        style={[
-          styles.section,
-          { backgroundColor: colors.card, borderColor: colors.border },
-        ]}
-      >
+      <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Your Stats</Text>
         {stats.map((s) => (
           <View key={s.label} style={styles.statRow}>
@@ -105,12 +128,7 @@ export default function ProfileScreen() {
       </View>
 
       {/* About */}
-      <View
-        style={[
-          styles.section,
-          { backgroundColor: colors.card, borderColor: colors.border },
-        ]}
-      >
+      <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <Text style={[styles.sectionTitle, { color: colors.foreground }]}>About DailyFit</Text>
         <Text style={[styles.aboutText, { color: colors.mutedForeground }]}>
           DailyFit Challenge helps you build consistency through daily fitness habits. Complete
@@ -125,18 +143,22 @@ export default function ProfileScreen() {
         </View>
       </View>
 
-      {/* Danger Zone */}
+      {/* Sign Out */}
       <Pressable
-        onPress={handleReset}
-        style={[
-          styles.resetBtn,
-          { borderColor: colors.destructive + "50" },
-        ]}
+        onPress={handleSignOut}
+        disabled={signingOut}
+        style={[styles.signOutBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
       >
-        <Feather name="trash-2" size={16} color={colors.destructive} />
-        <Text style={[styles.resetText, { color: colors.destructive }]}>
-          Reset All Progress
+        <Feather name="log-out" size={18} color={colors.foreground} />
+        <Text style={[styles.signOutText, { color: colors.foreground }]}>
+          {signingOut ? "Signing out..." : "Sign Out"}
         </Text>
+      </Pressable>
+
+      {/* Reset data */}
+      <Pressable onPress={handleReset} style={[styles.resetBtn, { borderColor: colors.destructive + "50" }]}>
+        <Feather name="trash-2" size={16} color={colors.destructive} />
+        <Text style={[styles.resetText, { color: colors.destructive }]}>Reset All Progress</Text>
       </Pressable>
     </ScrollView>
   );
@@ -148,9 +170,15 @@ const styles = StyleSheet.create({
   profileHeader: {
     alignItems: "center",
     paddingVertical: 12,
-    gap: 10,
+    gap: 8,
   },
   avatar: {
+    width: 90,
+    height: 90,
+    borderRadius: 45,
+    borderWidth: 2,
+  },
+  avatarFallback: {
     width: 90,
     height: 90,
     borderRadius: 45,
@@ -159,6 +187,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   name: { fontSize: 22, fontFamily: "Inter_700Bold" },
+  email: { fontSize: 13, fontFamily: "Inter_400Regular" },
   levelBadge: {
     flexDirection: "row",
     alignItems: "center",
@@ -166,6 +195,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 20,
+    marginTop: 2,
   },
   levelText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
   section: {
@@ -189,18 +219,20 @@ const styles = StyleSheet.create({
   },
   statLabel: { flex: 1, fontSize: 14, fontFamily: "Inter_400Regular" },
   statValue: { fontSize: 14, fontFamily: "Inter_700Bold" },
-  aboutText: {
-    fontSize: 13,
-    fontFamily: "Inter_400Regular",
-    lineHeight: 21,
-  },
+  aboutText: { fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 21 },
   divider: { height: 1 },
-  infoRow: {
+  infoRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  infoText: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  signOutBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    justifyContent: "center",
+    gap: 10,
+    paddingVertical: 14,
+    borderRadius: 14,
+    borderWidth: 1,
   },
-  infoText: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  signOutText: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
   resetBtn: {
     flexDirection: "row",
     alignItems: "center",
