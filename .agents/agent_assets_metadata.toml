@@ -1,0 +1,14 @@
+uploads = []
+outputs = []
+
+[[generated]]
+id = "JBa4Oy4dLUXw8WFbFJDoN"
+uri = "file://artifacts/mobile/assets/images/icon.png"
+type = "image"
+title = "dailyfit app icon"
+
+[[generated]]
+id = "YfVFvQ2uZmZKe5Dg0OocR"
+uri = "file://artifacts/mobile/assets/images/splash.png"
+type = "image"
+title = "dailyfit splash screen"

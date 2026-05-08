@@ -1,0 +1,254 @@
+```text id="mq0xv9"
+Build a modern fitness challenge web app called “DailyFit Challenge”.
+
+The app should help users improve consistency and fitness through simple daily fitness challenges.
+
+CORE IDEA:
+Users join fitness challenges, complete daily tasks, maintain streaks, unlock harder challenges, and track progress over time.
+
+The app must:
+- work smoothly on all Android phones
+- work smoothly on all Apple iPhones and iPads
+- support desktop browsers
+- use a mobile-first responsive design
+- support PWA installation on Android and iOS home screens
+- remember user progress and save all challenge data permanently using Supabase
+
+STYLE:
+- modern clean UI
+- dark mode by default
+- fitness-inspired premium design
+- minimal and fast interface
+- smooth animations
+- glassmorphism cards
+- touch-friendly mobile experience
+- visually motivating progress UI
+
+TECH STACK:
+- Next.js
+- TypeScript
+- Tailwind CSS
+- Supabase backend
+- Supabase Authentication
+- Google Sign-In authentication
+- Progressive Web App (PWA) support
+- Recharts for analytics/progress charts
+
+AUTHENTICATION:
+- Google Sign-In
+- persistent login sessions
+- automatic session restore
+- secure authentication
+- save all user data to database permanently
+
+MAIN FEATURES:
+
+1. Challenge System
+Users can:
+- browse challenges
+- join challenges
+- complete daily tasks
+- unlock harder challenges after completion
+- track challenge progress
+- continue unfinished challenges
+
+2. 100+ Fitness Challenges
+Create a library of 100+ prebuilt fitness challenges.
+
+Challenge categories:
+- pushups
+- squats
+- walking
+- running
+- hydration
+- stretching
+- yoga
+- abs
+- cardio
+- meditation
+- sleep improvement
+- weight loss
+- beginner fitness
+- intermediate fitness
+- advanced fitness
+
+Difficulty progression:
+- easy
+- medium
+- hard
+- extreme
+
+Examples:
+- 10 Pushups Daily
+- 30-Day Walking Challenge
+- 7-Day Water Challenge
+- 50 Squats Daily
+- Beginner Abs Challenge
+- 5-Minute Morning Stretch
+- 100 Jump Rope Challenge
+- 30-Day Fat Loss Challenge
+
+Challenge progression logic:
+- users start beginner challenges first
+- completing challenges unlocks harder levels
+- show challenge difficulty progression visually
+
+3. Dashboard
+Show:
+- active challenge
+- streak count
+- completed days
+- progress percentage
+- challenge calendar
+- unlocked achievements
+- motivational message
+- upcoming challenge recommendations
+
+4. Daily Check-In
+Users can:
+- mark challenge completed for the day
+- maintain streaks
+- see instant progress updates
+- receive completion animations/confetti
+
+5. Streak System
+Track:
+- current streak
+- longest streak
+- challenge completion history
+- daily consistency score
+
+6. Progress Tracking
+Display:
+- challenge progress bars
+- weekly/monthly charts
+- GitHub-style heatmap calendar
+- completion analytics
+- challenge history
+
+7. AI Motivation Section
+Display motivational accountability messages based on:
+- streaks
+- missed days
+- challenge progress
+- consistency trends
+
+Example:
+- “You’re only 5 days away from completing your challenge.”
+- “You completed workouts 6 days in a row. Keep going.”
+- “You’re improving faster than last week.”
+
+8. Achievements & Rewards
+Users unlock:
+- badges
+- milestone rewards
+- streak achievements
+- challenge completion trophies
+
+Examples:
+- 7-Day Streak
+- First Challenge Complete
+- 30-Day Consistency Badge
+
+9. Landing Page
+Include:
+- hero section
+- challenge previews
+- app screenshots
+- testimonials
+- CTA buttons
+- modern gradients/backgrounds
+
+Hero headline:
+“Complete fitness challenges. Build consistency daily.”
+
+10. Mobile Experience
+Must include:
+- bottom navigation bar
+- responsive layouts
+- smooth animations
+- touch-friendly buttons
+- optimized Android and iPhone layouts
+- fast loading performance
+- PWA install support
+- offline-friendly behavior
+
+11. PWA FEATURES
+- installable on Android and iOS
+- app-like fullscreen experience
+- splash screen
+- app icons
+- offline caching
+- smooth mobile transitions
+
+DATABASE STRUCTURE:
+
+Table: users
+- id
+- email
+- full_name
+- avatar_url
+- created_at
+
+Table: challenges
+- id
+- title
+- description
+- category
+- difficulty
+- duration_days
+- unlock_level
+- created_at
+
+Table: user_challenges
+- id
+- user_id
+- challenge_id
+- started_at
+- completed_days
+- current_streak
+- completed
+- unlocked_next
+
+Table: challenge_logs
+- id
+- user_challenge_id
+- completed_at
+
+Table: achievements
+- id
+- title
+- description
+- icon
+
+Table: user_achievements
+- id
+- user_id
+- achievement_id
+- unlocked_at
+
+DESIGN REQUIREMENTS:
+- premium fitness app appearance
+- smooth modern UI
+- rounded cards
+- animated progress rings
+- clean typography
+- subtle shadows
+- motivational visuals
+- minimalist layout
+- no clutter
+- optimized mobile UX
+
+APP REQUIREMENTS:
+- fully responsive
+- scalable architecture
+- reusable UI components
+- clean TypeScript code
+- production-ready structure
+- optimized performance
+- persistent user data saving
+- session memory support
+- smooth experience across Android, iPhone, tablets, and desktop browsers
+
+Generate a complete functional MVP with modern UI and mobile-first experience.
+```
